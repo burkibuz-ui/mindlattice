@@ -218,3 +218,14 @@ td.root { color: var(--warn-ink); }
 .run-stdout, .run-error { margin: 0; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .run-empty { color: var(--muted); }
 .run-error { color: var(--warn-ink); background: var(--warn-soft); border-radius: 8px; padding: 10px; }
+
+.review-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.review-item {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+}
+.review-item--due { border-color: var(--warn); background: var(--warn-soft); }
+.review-item .button { min-height: 38px; padding: 0 14px; font-size: 14px; }
+.review-meter { display: block; height: 4px; max-width: 220px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.review-meter span { display: block; height: 100%; background: var(--good-ink); }
+.review-item--due .review-meter span { background: var(--warn); }

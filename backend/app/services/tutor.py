@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from .diagnosis import ConceptState, Diagnosis, confidence_label, diagnose
 from .graph import ConceptGraph
 from .learning_path import build_learning_path
 from .llm import LLMProvider
+from .review import review_queue
 
 RECENT_ATTEMPTS = 10
 EXERCISES_PER_SESSION = 3
@@ -150,6 +152,23 @@ def learning_path_report(db: Session, student_id: int, target_id: str) -> dict:
         "steps": [{"concept_id": step.concept_id, "name": names[step.concept_id], "status": step.status,
                    "score": step.score, "exercises_needed": step.exercises_needed,
                    "is_root_cause": step.is_root_cause, "is_target": step.is_target} for step in steps],
+    }
+
+
+# spaced repetition
+
+
+def review_report(db: Session, student_id: int, now: datetime | None = None) -> dict:
+    get_student(db, student_id)
+    now = now or datetime.now(timezone.utc)
+    names = concept_names(db)
+    rows = [(cid, row.score, row.evidence_count, row.updated_at)
+            for cid, row in m.get_scores(db, student_id).items()]
+    items = review_queue(rows, now)
+    return {
+        "due_count": sum(item.is_due for item in items),
+        "items": [{"concept_id": item.concept_id, "name": names[item.concept_id], "score": item.score,
+                   "recall": item.recall, "due_at": item.due_at, "is_due": item.is_due} for item in items],
     }
 
 

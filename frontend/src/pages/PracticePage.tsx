@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { ReviewCard } from "../components/ReviewCard";
 import { useStudent } from "../student";
 import type { AnswerResult, Diagnosis, Exercise } from "../types";
 
@@ -41,6 +42,7 @@ export function PracticePage() {
       <div className="page">
         <h1>Micro exercises</h1>
         <p className="muted">Get a diagnosis first, then practise its root cause. <Link to="/">Go to diagnosis</Link></p>
+        {current && <ReviewCard studentId={current.id} />}
       </div>
     );
   }

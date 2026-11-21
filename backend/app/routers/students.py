@@ -6,7 +6,7 @@ from ..database import get_db
 from ..models import Problem, Student
 from ..schemas import (
     AnswerCreate, AnswerResultOut, AttemptCreate, AttemptResultOut, DiagnosisOut, ExerciseOut,
-    LearningPathOut, MasteryOut, PracticeRequest, ScoreChangeOut, StudentCreate, StudentOut,
+    LearningPathOut, MasteryOut, PracticeRequest, ReviewQueueOut, ScoreChangeOut, StudentCreate, StudentOut,
 )
 from ..services import mastery, tutor
 from ..services.llm import LLMProvider
@@ -70,6 +70,11 @@ def get_diagnosis(student_id: int, concept_id: str, db: Session = Depends(get_db
 @router.get("/{student_id}/learning-path/{concept_id}", response_model=LearningPathOut)
 def get_learning_path(student_id: int, concept_id: str, db: Session = Depends(get_db)):
     return tutor.learning_path_report(db, student_id, concept_id)
+
+
+@router.get("/{student_id}/reviews", response_model=ReviewQueueOut)
+def get_reviews(student_id: int, db: Session = Depends(get_db)):
+    return tutor.review_report(db, student_id)
 
 
 @router.post("/{student_id}/practice", response_model=list[ExerciseOut])

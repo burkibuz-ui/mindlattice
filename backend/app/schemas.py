@@ -108,6 +108,20 @@ class LearningPathOut(BaseModel):
     steps: list[PathStepOut]
 
 
+class ReviewItemOut(BaseModel):
+    concept_id: str
+    name: str
+    score: float
+    recall: float  # estimated chance the student still remembers it, 0..1
+    due_at: datetime
+    is_due: bool
+
+
+class ReviewQueueOut(BaseModel):
+    due_count: int
+    items: list[ReviewItemOut]
+
+
 class ExerciseOut(ORM):
     # sent to the student: no answer, no explanation
 

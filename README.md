@@ -35,6 +35,10 @@ Student code ──► misconception ──► knowledge graph ──► root ca
 - **Personalised learning path**: every concept the target depends on that isn't solid yet, in
   prerequisite order, with an estimate of how many correct exercises each one needs. The estimate is
   derived in closed form from the mastery update rule (see `services/learning_path.py`).
+- **Spaced repetition** for concepts the student already knows. Recall is modelled as exponential
+  forgetting, `recall(t) = 2^(-t / h)`, where the half life `h` doubles with every piece of evidence
+  (capped at 64 days). A concept is due again when its estimated recall drops below 80%, and the
+  review queue lists the most forgotten ones first (see `services/review.py`).
 - **Micro exercises** chosen for the root cause; answers update mastery and the diagnosis.
 - **Teacher dashboard**: most common root causes in the class, with per-student status.
 - **Pluggable LLM layer**: everything "intelligent" goes through an `LLMProvider` interface. The
@@ -60,7 +64,7 @@ flowchart LR
 |---|---|---|
 | Routers | `backend/app/routers/` | HTTP only: validate input, call a use case, shape the response |
 | Use cases | `backend/app/services/tutor.py` | Submit attempt, diagnose, practice, class overview |
-| Domain | `services/graph.py`, `mastery.py`, `diagnosis.py`, `learning_path.py`, `code_analysis.py` | Pure logic, unit-tested without HTTP |
+| Domain | `services/graph.py`, `mastery.py`, `diagnosis.py`, `learning_path.py`, `review.py`, `code_analysis.py` | Pure logic, unit-tested without HTTP |
 | LLM | `services/llm.py` | `LLMProvider` protocol, `MockLLM`, `ClaudeLLM` |
 | Data | `models.py`, `seed_data.py` | ORM models; concepts, problems and exercises as seed content |
 
@@ -119,6 +123,7 @@ Configuration (environment variables, see `backend/.env.example`):
 | POST | `/api/students/{id}/attempts` | Submit code → findings, score changes, diagnosis |
 | GET | `/api/students/{id}/diagnosis/{concept}` | Current root-cause diagnosis |
 | GET | `/api/students/{id}/learning-path/{concept}` | Ordered study plan with effort estimates |
+| GET | `/api/students/{id}/reviews` | Spaced repetition queue: estimated recall and due date per concept |
 | POST | `/api/students/{id}/practice` | Micro exercises for a concept (answers hidden) |
 | POST | `/api/students/{id}/exercises/{ex}/answer` | Check an answer, update mastery |
 | GET | `/api/teacher/overview` | Class-wide root causes and student status |
@@ -126,7 +131,7 @@ Configuration (environment variables, see `backend/.env.example`):
 ## Tests
 
 ```bash
-cd backend && pytest          # graph, analyser rules, mastery, diagnosis, learning path, API flows
+cd backend && pytest          # graph, analyser rules, mastery, diagnosis, learning path, reviews, API flows
 cd frontend && npm run build  # type-check + production build
 ```
 
@@ -136,5 +141,5 @@ cd frontend && npm run build  # type-check + production build
 - [ ] Use the LLM for subtler misconceptions and generated exercises
 - [ ] Probe questions: ask about untested prerequisites before committing to a diagnosis
 - [ ] Learn edge weights from data ("students weak in X are usually weak in Y")
-- [ ] Spaced repetition for mastered concepts
+- [x] Spaced repetition for mastered concepts
 - [ ] PostgreSQL + Docker Compose, authentication, deployment

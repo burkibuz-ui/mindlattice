@@ -114,3 +114,17 @@ export interface LearningPath {
   total_exercises: number;
   steps: PathStep[];
 }
+
+export interface ReviewItem {
+  concept_id: string;
+  name: string;
+  score: number;
+  recall: number;
+  due_at: string;
+  is_due: boolean;
+}
+
+export interface ReviewQueue {
+  due_count: number;
+  items: ReviewItem[];
+}
