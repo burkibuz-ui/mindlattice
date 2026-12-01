@@ -1,5 +1,6 @@
 # everything "smart" goes through LLMProvider, so mock and real models are swappable
 
+import json
 import logging
 from typing import Protocol
 
@@ -26,6 +27,37 @@ class LLMProvider(Protocol):
                           finding: Finding | None) -> str:
         """A short, student-facing explanation of the diagnosis."""
 
+    def generate_exercises(self, concept_name: str, concept_description: str,
+                           examples: list[dict], count: int) -> list[dict]:
+        """New multiple choice exercises for a concept. Empty list if the provider can't make any."""
+
+
+EXERCISE_KINDS = ("predict_output", "spot_bug", "concept_check")
+
+
+def clean_exercise(raw: object) -> dict | None:
+    # model output is untrusted: keep an exercise only if it has the exact shape we store
+    if not isinstance(raw, dict):
+        return None
+    kind, question, code = raw.get("kind"), raw.get("question"), raw.get("code", "")
+    options, answer, explanation = raw.get("options"), raw.get("answer"), raw.get("explanation")
+    if kind not in EXERCISE_KINDS:
+        return None
+    if not all(isinstance(v, str) for v in (question, code, answer, explanation)):
+        return None
+    if not isinstance(options, list) or not all(isinstance(o, str) and o.strip() for o in options):
+        return None
+    options = [o.strip() for o in options]
+    answer = answer.strip()
+    if not 2 <= len(options) <= 5 or len(set(options)) != len(options) or answer not in options:
+        return None
+    if not question.strip() or len(question) > 300 or len(code) > 600 or len(explanation) > 500:
+        return None
+    if any(len(o) > 200 for o in options):
+        return None
+    return {"kind": kind, "question": question.strip(), "code": code.strip("\n"), "options": options,
+            "answer": answer, "explanation": explanation.strip()}
+
 
 class MockLLM:
     name = "mock"
@@ -48,6 +80,10 @@ class MockLLM:
             text += f" In your last attempt: {finding.message}"
         return text
 
+    def generate_exercises(self, concept_name: str, concept_description: str,
+                           examples: list[dict], count: int) -> list[dict]:
+        return []  # offline: only the hand written bank
+
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +99,16 @@ EXPLAIN_PROMPT = (
 )
 
 
-# Claude only writes the explanation text. Code analysis stays rule based because
+GENERATE_PROMPT = (
+    "You write multiple choice micro exercises for Python beginners. Reply with a JSON array only, "
+    "no prose. Each item: {\"kind\": \"predict_output\" | \"spot_bug\" | \"concept_check\", "
+    "\"question\": str, \"code\": str (may be empty), \"options\": [2-4 short strings], "
+    "\"answer\": one of the options exactly, \"explanation\": 1-2 sentences}. "
+    "Test only the given concept. Make sure the answer is actually correct."
+)
+
+
+# Claude writes the explanation text and can generate new exercises. Code analysis stays rule based because
 # diagnosis needs every finding mapped to exactly one concept id.
 # If the API call fails for any reason we fall back to the mock text.
 class ClaudeLLM:
@@ -102,6 +147,22 @@ class ClaudeLLM:
         if not text:
             return self._fallback.explain_diagnosis(target_name, root_name, chain_names, finding)
         return text[:MAX_EXPLANATION_CHARS]
+
+    def generate_exercises(self, concept_name: str, concept_description: str,
+                           examples: list[dict], count: int) -> list[dict]:
+        sample = [{k: e[k] for k in ("kind", "question", "code", "options", "answer")} for e in examples[:2]]
+        prompt = (f"Concept: {concept_name}\nWhat it means: {concept_description}\n"
+                  f"Write {count} new exercises, different from these examples:\n{json.dumps(sample)}")
+        try:
+            text = self._complete(GENERATE_PROMPT, prompt, max_tokens=1500)
+            items = json.loads(text[text.index("["):text.rindex("]") + 1])
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:
+            logger.warning("exercise generation failed: %s", e)
+            return []
+        if not isinstance(items, list):
+            return []
+        cleaned = [c for c in (clean_exercise(item) for item in items) if c is not None]
+        return cleaned[:count]
 
     def _complete(self, system: str, prompt: str, max_tokens: int) -> str:
         response = self._client.post(ANTHROPIC_URL, headers=self._headers, json={

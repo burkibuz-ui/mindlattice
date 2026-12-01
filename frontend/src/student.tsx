@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
-import type { Student } from "./types";
+import type { AuthUser, Student } from "./types";
 
 const STORAGE_KEY = "mindlattice.studentId";
 
@@ -31,19 +31,27 @@ function storeId(id: number) {
   }
 }
 
-export function StudentProvider({ children }: { children: ReactNode }) {
+// students work as themselves, teachers pick any student from the class
+export function StudentProvider({ user, children }: { user: AuthUser; children: ReactNode }) {
+  const isTeacher = user.role === "teacher";
   const [students, setStudents] = useState<Student[]>([]);
-  const [currentId, setCurrentId] = useState<number | null>(readStoredId);
+  const [currentId, setCurrentId] = useState<number | null>(isTeacher ? readStoredId : user.student_id);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isTeacher) {
+      if (user.student_id === null) return;
+      api.student(user.student_id).then((s) => setStudents([s])).catch((e: Error) => setError(e.message));
+      setCurrentId(user.student_id);
+      return;
+    }
     api.students()
       .then((list) => {
         setStudents(list);
         setCurrentId((id) => (id !== null && list.some((s) => s.id === id) ? id : list[0]?.id ?? null));
       })
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [isTeacher, user.student_id]);
 
   const select = useCallback((id: number) => {
     setCurrentId(id);

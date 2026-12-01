@@ -28,8 +28,9 @@ export function DiagnosisCard({ diagnosis }: { diagnosis: Diagnosis }) {
 
       {diagnosis.probe_concepts.length > 0 && (
         <p className="muted small">
-          Not tested yet: {diagnosis.probe_concepts.map((c) => c.name).join(", ")}. A few quick questions on
-          these would make the diagnosis sharper.
+          Not tested yet: {diagnosis.probe_concepts.map((c) => c.name).join(", ")}.{" "}
+          <Link to={`/probe/${target.id}`}>Answer {diagnosis.probe_concepts.length === 1 ? "one quick question" :
+            `${diagnosis.probe_concepts.length} quick questions`}</Link> to make the diagnosis sharper.
         </p>
       )}
 

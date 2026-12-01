@@ -1,5 +1,26 @@
 // same shapes as backend/app/schemas.py
 
+export interface AuthUser {
+  id: number;
+  email: string;
+  role: "student" | "teacher";
+  student_id: number | null;
+  name: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
+export interface Health {
+  status: string;
+  llm_provider: string;
+  demo: boolean;
+  registration: boolean;
+}
+
 export interface Student {
   id: number;
   name: string;
@@ -127,4 +148,12 @@ export interface ReviewItem {
 export interface ReviewQueue {
   due_count: number;
   items: ReviewItem[];
+}
+
+export interface EdgeStat {
+  prerequisite: { id: string; name: string };
+  concept: { id: string; name: string };
+  strength: number;
+  support: number;
+  both_weak: number;
 }

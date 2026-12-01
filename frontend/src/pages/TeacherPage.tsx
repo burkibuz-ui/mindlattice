@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { ClassOverview, StudentStatus } from "../types";
+import type { ClassOverview, EdgeStat, StudentStatus } from "../types";
 
 const STATUS_LABEL: Record<StudentStatus, string> = {
   needs_help: "Needs help",
@@ -11,11 +11,13 @@ const STATUS_LABEL: Record<StudentStatus, string> = {
 
 export function TeacherPage() {
   const [overview, setOverview] = useState<ClassOverview | null>(null);
+  const [edges, setEdges] = useState<EdgeStat[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api.classOverview().then(setOverview).catch((e: Error) => setError(e.message));
+    api.edges(1).then(setEdges).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(load, [load]);
 
@@ -50,6 +52,38 @@ export function TeacherPage() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card">
+        <div className="card-header">
+          <h2>Which prerequisites hold the class back</h2>
+          <span className="muted small">Learned from this class</span>
+        </div>
+        <p className="muted small">
+          Of the students who are weak in a topic and were tested on its prerequisite, how many are weak in the
+          prerequisite too. A high number means fixing the prerequisite first usually pays off.
+        </p>
+        {edges.length === 0 ? (
+          <p className="muted">Not enough data yet. This fills in as more students practise.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Prerequisite</th><th>Topic</th><th>Also weak</th><th>Students</th></tr>
+              </thead>
+              <tbody>
+                {edges.slice(0, 8).map((edge) => (
+                  <tr key={`${edge.prerequisite.id}-${edge.concept.id}`}>
+                    <td className="strong">{edge.prerequisite.name}</td>
+                    <td>{edge.concept.name}</td>
+                    <td>{Math.round(edge.strength * 100)}%</td>
+                    <td>{edge.both_weak} / {edge.support}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="card">

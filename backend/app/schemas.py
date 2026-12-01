@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ORM(BaseModel):
@@ -28,8 +28,45 @@ class ProblemOut(ORM):
     expected_output: str
 
 
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
 class StudentCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    # optional: give the student a login right away
+    email: str | None = Field(default=None, max_length=254, pattern=EMAIL_PATTERN)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def login_fields_together(self):
+        if (self.email is None) != (self.password is None):
+            raise ValueError("email and password must be given together")
+        return self
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=254, pattern=EMAIL_PATTERN)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    role: str
+    student_id: int | None
+    name: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
 
 
 class StudentOut(ORM):
@@ -135,6 +172,11 @@ class ExerciseOut(ORM):
 
 class PracticeRequest(BaseModel):
     concept_id: str
+    fresh: bool = False  # ask for new exercises instead of the usual set
+
+
+class ProbeRequest(BaseModel):
+    target_id: str
 
 
 class AnswerCreate(BaseModel):
@@ -167,6 +209,14 @@ class RootCauseCount(BaseModel):
     id: str
     name: str
     count: int
+
+
+class EdgeStatOut(BaseModel):
+    prerequisite: NamedRef
+    concept: NamedRef
+    strength: float  # estimated chance a student weak in `concept` is also weak in `prerequisite`
+    support: int
+    both_weak: int
 
 
 class ClassOverviewOut(BaseModel):

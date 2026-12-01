@@ -3,7 +3,8 @@ RIGHT_SUM = "total = 0\nfor n in range(1, 6):\n    total = total + n\nprint(tota
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"status": "ok", "llm_provider": "mock"}
+    assert client.get("/api/health").json() == {"status": "ok", "llm_provider": "mock", "demo": False,
+                                                "registration": True}
 
 
 def test_graph_lists_prerequisites_before_dependents(client):

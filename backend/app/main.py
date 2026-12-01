@@ -8,8 +8,9 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
 from .database import Base, make_engine, make_session_factory
-from .routers import content, students, teacher
-from .seed import seed_content, seed_demo_class
+from .routers import auth, content, students, teacher
+from .seed import seed_content, seed_demo_accounts, seed_demo_class
+from .services.auth import ensure_teacher
 from .services.llm import get_llm
 from .services.tutor import NotFound
 
@@ -28,11 +29,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             seed_content(db)
             if settings.seed_demo_data:
                 seed_demo_class(db, llm)
+                seed_demo_accounts(db)
+            ensure_teacher(db, settings.teacher_email, settings.teacher_password)
         yield
         engine.dispose()
 
     app = FastAPI(title="MindLattice API", version="0.1.0", lifespan=lifespan,
                   description="Diagnoses *why* a student struggles by walking the knowledge graph.")
+    app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.llm = llm
 
@@ -45,8 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health", tags=["meta"])
     def health():
-        return {"status": "ok", "llm_provider": llm.name}
+        return {"status": "ok", "llm_provider": llm.name, "demo": settings.seed_demo_data,
+                "registration": settings.allow_registration}
 
+    app.include_router(auth.router)
     app.include_router(content.router)
     app.include_router(students.router)
     app.include_router(teacher.router)

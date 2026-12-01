@@ -60,6 +60,7 @@ class Exercise(Base):
     options: Mapped[list[str]] = mapped_column(JSON)
     answer: Mapped[str] = mapped_column(String(200))
     explanation: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), default="bank")  # "bank" | "generated"
 
 
 class Student(Base):
@@ -71,6 +72,21 @@ class Student(Base):
 
     mastery: Mapped[list["Mastery"]] = relationship(back_populates="student", cascade="all, delete-orphan")
     attempts: Mapped[list["Attempt"]] = relationship(back_populates="student", cascade="all, delete-orphan")
+
+
+class User(Base):
+    # login account. a student user is linked to exactly one Student row, a teacher to none
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(16))  # "student" | "teacher"
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    student: Mapped[Student | None] = relationship()
 
 
 class Mastery(Base):

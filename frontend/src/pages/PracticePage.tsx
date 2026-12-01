@@ -5,11 +5,15 @@ import { ReviewCard } from "../components/ReviewCard";
 import { useStudent } from "../student";
 import type { AnswerResult, Diagnosis, Exercise } from "../types";
 
-export function PracticePage() {
-  const { conceptId } = useParams();
+// mode "probe": one question per untested prerequisite of the target, then a fresh diagnosis
+export function PracticePage({ mode = "practice" }: { mode?: "practice" | "probe" }) {
+  const { conceptId, targetId } = useParams();
   const [params] = useSearchParams();
-  const target = params.get("target");
+  const probing = mode === "probe";
+  const target = probing ? targetId ?? null : params.get("target");
   const { current } = useStudent();
+  const [round, setRound] = useState(0); // > 0 means "give me new exercises"
+  const [loading, setLoading] = useState(true);
 
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [index, setIndex] = useState(0);
@@ -20,14 +24,19 @@ export function PracticePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!current || !conceptId) return;
+    if (!current || !(probing ? targetId : conceptId)) return;
     setIndex(0);
     setAnswer(null);
     setPicked(null);
     setCorrectCount(0);
     setAfter(null);
-    api.practice(current.id, conceptId).then(setExercises).catch((e: Error) => setError(e.message));
-  }, [current?.id, conceptId]);
+    setError(null);
+    const load = probing ? api.probe(current.id, targetId!) : api.practice(current.id, conceptId!, round > 0);
+    setLoading(true);
+    load.then(setExercises).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
+  }, [current?.id, conceptId, targetId, probing, round]);
+
+  useEffect(() => setRound(0), [conceptId]);
 
   const done = exercises.length > 0 && index >= exercises.length;
 
@@ -37,7 +46,7 @@ export function PracticePage() {
     }
   }, [done, current?.id, target]);
 
-  if (!conceptId) {
+  if (!conceptId && !probing) {
     return (
       <div className="page">
         <h1>Micro exercises</h1>
@@ -49,6 +58,7 @@ export function PracticePage() {
   if (!current) return <div className="page"><p className="muted">Pick a student first.</p></div>;
 
   const exercise = exercises[index];
+  const title = (id: string) => id.replace(/-/g, " ");
 
   async function pick(option: string) {
     if (!current || !exercise || answer) return;
@@ -71,8 +81,11 @@ export function PracticePage() {
   return (
     <div className="page page--narrow">
       <header className="page-header">
-        <p className="eyebrow">Target: {conceptId.replace(/-/g, " ")}{target && ` · then: ${target.replace(/-/g, " ")}`}</p>
-        <h1>Micro exercises</h1>
+        <p className="eyebrow">
+          {probing ? `Prerequisites of ${title(target ?? "")}` : `Target: ${title(conceptId ?? "")}`}
+          {!probing && target && ` · then: ${title(target)}`}
+        </p>
+        <h1>{probing ? "Quick check" : "Micro exercises"}</h1>
         <div className="progress" aria-label={`Exercise ${Math.min(index + 1, exercises.length)} of ${exercises.length}`}>
           {exercises.map((e, i) => (
             <span key={e.id} className={i < index || (i === index && answer) ? "progress-step done" : "progress-step"} />
@@ -81,6 +94,9 @@ export function PracticePage() {
       </header>
 
       {error && <p className="error">{error}</p>}
+      {probing && !loading && !error && exercises.length === 0 && (
+        <p className="muted">Nothing left to check: every prerequisite already has evidence.</p>
+      )}
 
       {exercise && (
         <section className="card">
@@ -124,7 +140,19 @@ export function PracticePage() {
       {done && (
         <section className="card">
           <h2>Done: {correctCount} / {exercises.length} correct</h2>
-          {after && (
+          {after && probing && (
+            <div className="cta">
+              <p>
+                {after.root_cause.id === after.target.id
+                  ? <>The prerequisites look fine. The gap is in <strong>{after.target.name}</strong> itself.</>
+                  : <>Updated diagnosis: the gap under {after.target.name} is <strong>{after.root_cause.name}</strong>.</>}
+              </p>
+              <Link className="button" to={`/practice/${after.root_cause.id}?target=${after.target.id}`}>
+                Practise it
+              </Link>
+            </div>
+          )}
+          {after && !probing && (
             <p>
               {after.root_cause.id === conceptId
                 ? <>{after.root_cause.name} still needs work. Try the set again.</>
@@ -133,7 +161,12 @@ export function PracticePage() {
                   : <>Next gap under {after.target.name}: <strong>{after.root_cause.name}</strong>.</>}
             </p>
           )}
-          <Link className="button" to="/">Back to the task</Link>
+          <div className="button-row">
+            {!probing && (
+              <button className="button button--ghost" onClick={() => setRound((n) => n + 1)}>New exercises</button>
+            )}
+            <Link className="button" to="/">Back to the task</Link>
+          </div>
         </section>
       )}
     </div>

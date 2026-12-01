@@ -1,5 +1,6 @@
 # use cases. routers call these, tests can call them directly
 
+import random
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ from ..models import Attempt, Concept, ConceptDependency, Exercise, Problem, Stu
 from . import mastery as m
 from .code_analysis import Finding, ProblemSpec
 from .diagnosis import ConceptState, Diagnosis, confidence_label, diagnose
+from .edge_stats import edge_strengths
 from .graph import ConceptGraph
 from .learning_path import build_learning_path
 from .llm import LLMProvider
@@ -175,12 +177,40 @@ def review_report(db: Session, student_id: int, now: datetime | None = None) -> 
 # micro exercises
 
 
-def practice_set(db: Session, llm: LLMProvider, student_id: int, concept_id: str) -> list[Exercise]:
+def practice_set(db: Session, llm: LLMProvider, student_id: int, concept_id: str,
+                 fresh: bool = False) -> list[Exercise]:
+    # fresh=True: the student already did the usual set, so try new LLM exercises first,
+    # otherwise reshuffle the bank
     get_student(db, student_id)
-    if db.get(Concept, concept_id) is None:
+    concept = db.get(Concept, concept_id)
+    if concept is None:
         raise NotFound(f"Concept '{concept_id}' not found")
     bank = list(db.scalars(select(Exercise).where(Exercise.concept_id == concept_id)))
-    return llm.select_exercises(concept_id, bank, EXERCISES_PER_SESSION)
+    if not fresh:
+        return llm.select_exercises(concept_id, bank, EXERCISES_PER_SESSION)
+
+    examples = [{"kind": e.kind, "question": e.question, "code": e.code, "options": e.options,
+                 "answer": e.answer} for e in bank]
+    generated = [Exercise(concept_id=concept_id, source="generated", **item)
+                 for item in llm.generate_exercises(concept.name, concept.description, examples,
+                                                    EXERCISES_PER_SESSION)]
+    if generated:
+        db.add_all(generated)
+        db.commit()
+        return generated
+    return random.sample(bank, min(EXERCISES_PER_SESSION, len(bank)))
+
+
+def probe_set(db: Session, student_id: int, target_id: str) -> list[Exercise]:
+    # one quick question per untested prerequisite, so the diagnosis doesn't have to guess
+    result, _ = run_diagnosis(db, student_id, target_id)
+    exercises = []
+    for concept_id in result.probe_concepts:
+        first = db.scalars(select(Exercise).where(Exercise.concept_id == concept_id, Exercise.source == "bank")
+                           .order_by(Exercise.id).limit(1)).first()
+        if first is not None:
+            exercises.append(first)
+    return exercises
 
 
 def answer_exercise(db: Session, student_id: int, exercise_id: int, answer: str) -> dict:
@@ -234,3 +264,14 @@ def class_overview(db: Session) -> dict:
         "students": rows,
         "root_causes": [{"id": cid, "name": names[cid], "count": n} for cid, n in causes.most_common()],
     }
+
+
+def edge_report(db: Session, min_support: int = 1) -> list[dict]:
+    graph = load_graph(db)
+    names = concept_names(db)
+    students = [_states(db, sid) for sid in db.scalars(select(Student.id).order_by(Student.id))]
+    edges = [(c, p) for c in graph.topological_order() for p in graph.prerequisites(c)]
+    return [{"prerequisite": {"id": s.prerequisite_id, "name": names[s.prerequisite_id]},
+             "concept": {"id": s.concept_id, "name": names[s.concept_id]},
+             "strength": s.strength, "support": s.support, "both_weak": s.both_weak}
+            for s in edge_strengths(edges, students, min_support)]

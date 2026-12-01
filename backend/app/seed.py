@@ -1,9 +1,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Concept, ConceptDependency, Exercise, Problem, Student
+from .models import Concept, ConceptDependency, Exercise, Problem, Student, User
 from .seed_data import CONCEPTS, DEMO_SUBMISSIONS, EXERCISES, PROBLEMS
-from .services import tutor
+from .services import auth, tutor
 from .services.graph import ConceptGraph
 from .services.llm import LLMProvider
 
@@ -12,6 +12,15 @@ DEMO_PRACTICE = {
     "Student D": [("range-function", "[1, 2, 3, 4]"), ("range-function", "4")],
     "Student G": [("indentation-blocks", "1")],
 }
+
+# demo logins, only created together with the demo class
+DEMO_TEACHER = ("teacher@mindlattice.demo", "demo-teacher")
+DEMO_STUDENT_PASSWORD = "demo-student"
+
+
+def demo_email(student_name: str) -> str:
+    # "Student A" -> student-a@mindlattice.demo
+    return student_name.lower().replace(" ", "-") + "@mindlattice.demo"
 
 
 def validate_content() -> None:
@@ -61,3 +70,12 @@ def seed_demo_class(db: Session, llm: LLMProvider) -> None:
             exercise = next(e for e in db.scalars(select(Exercise).where(Exercise.concept_id == concept_id))
                             if e.answer == answer)
             tutor.answer_exercise(db, students[name].id, exercise.id, answer)
+
+
+def seed_demo_accounts(db: Session) -> None:
+    if db.scalars(select(User.id).limit(1)).first() is not None:
+        return
+    auth.create_user(db, *DEMO_TEACHER, "teacher")
+    for student in db.scalars(select(Student).order_by(Student.id)):
+        auth.create_user(db, demo_email(student.name), DEMO_STUDENT_PASSWORD, "student", student)
+    db.commit()
